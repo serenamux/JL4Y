@@ -1,3 +1,113 @@
+// Estrelinhas vermelhas piscando no fundo do banner, sem passar por cima da logo, do nome e do menu.
+(function () {
+  var banner = document.querySelector(".banner");
+  if (!banner) return;
+
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var canvas = document.createElement("canvas");
+  canvas.className = "stars";
+  canvas.setAttribute("aria-hidden", "true");
+  banner.insertBefore(canvas, banner.firstChild);
+  var ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  var stars = [];
+  var w = 0, h = 0, dpr = 1;
+  var COLORS = ["255,69,69", "200,16,46", "255,120,120"];
+
+  function blocked(x, y, rects) {
+    for (var i = 0; i < rects.length; i++) {
+      var r = rects[i];
+      if (x > r.l && x < r.r && y > r.t && y < r.b) return true;
+    }
+    return false;
+  }
+
+  function exclusions() {
+    var b = banner.getBoundingClientRect();
+    var out = [];
+    [[".brand", 14], [".nav ul", 10]].forEach(function (pair) {
+      var el = banner.querySelector(pair[0]);
+      if (!el) return;
+      var r = el.getBoundingClientRect();
+      var p = pair[1];
+      out.push({ l: r.left - b.left - p, r: r.right - b.left + p, t: r.top - b.top - p, b: r.bottom - b.top + p });
+    });
+    return out;
+  }
+
+  function build() {
+    var b = banner.getBoundingClientRect();
+    w = Math.max(1, Math.round(b.width));
+    h = Math.max(1, Math.round(b.height));
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    var rects = exclusions();
+    var count = Math.round((w * h) / 2600);
+    stars = [];
+    var tries = 0;
+    while (stars.length < count && tries < count * 20) {
+      tries++;
+      var x = Math.random() * w, y = Math.random() * h;
+      if (blocked(x, y, rects)) continue;
+      var big = Math.random() < 0.18;
+      stars.push({
+        x: x, y: y,
+        r: big ? 1.4 + Math.random() * 0.9 : 0.5 + Math.random() * 0.8,
+        big: big,
+        c: COLORS[Math.floor(Math.random() * COLORS.length)],
+        speed: 0.6 + Math.random() * 1.6,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+    draw(performance.now());
+  }
+
+  function draw(t) {
+    ctx.clearRect(0, 0, w, h);
+    for (var i = 0; i < stars.length; i++) {
+      var s = stars[i];
+      var a = reduce ? 0.7 : 0.15 + 0.85 * Math.pow(0.5 + 0.5 * Math.sin(t / 1000 * s.speed + s.phase), 2);
+      ctx.fillStyle = "rgba(" + s.c + "," + a.toFixed(3) + ")";
+      ctx.shadowColor = "rgba(" + s.c + ",0.9)";
+      ctx.shadowBlur = s.big ? 8 : 4;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+      if (s.big) {
+        // pontinhas de brilho em cruz
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = "rgba(" + s.c + "," + (a * 0.8).toFixed(3) + ")";
+        ctx.lineWidth = 0.8;
+        var L = s.r * 3.2;
+        ctx.beginPath();
+        ctx.moveTo(s.x - L, s.y); ctx.lineTo(s.x + L, s.y);
+        ctx.moveTo(s.x, s.y - L); ctx.lineTo(s.x, s.y + L);
+        ctx.stroke();
+      }
+    }
+  }
+
+  function loop(t) {
+    draw(t);
+    requestAnimationFrame(loop);
+  }
+
+  var timer;
+  window.addEventListener("resize", function () {
+    clearTimeout(timer);
+    timer = setTimeout(build, 150);
+  });
+
+  build();
+  // a fonte do nome muda o tamanho do banner quando carrega: refaz as posições
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(build);
+  if (!reduce) requestAnimationFrame(loop);
+})();
+
 // Botão "ouvir" ao lado de cada trecho em japonês, usando a Web Speech API do navegador.
 (function () {
   if (!("speechSynthesis" in window)) return;
